@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ne"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blog admin</title><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>Cosmic Insights Blog</h1>
+<button class="menu" aria-label="Toggle menu" onclick="document.querySelector('nav').classList.toggle('open')">☰</button>
+<nav><a href="index.html">Home</a><a href="services.html">Services</a><a href="blog.html">Blogs</a><a href="contact.html">Contact</a></nav>
+</header>
+<main>
+<p id="msg">After any change, click "Download posts.js" and upload that file to your website.</p>
+<button id="download">Download posts.js</button>
+<article><h2 id="heading">Add a post</h2>
+<form id="form">
+<label>Title<input id="title" required></label>
+<label>Date<input type="date" id="date" required></label>
+<label>Text<textarea id="body" rows="18" required></textarea></label>
+<button>Save post</button> <button type="button" id="cancel">Clear</button>
+</form></article>
+<article><h2>Your posts</h2><div id="list"></div></article>
+<article><h2>Import old posts</h2><input type="file" id="old" accept=".html"></article>
+</main>
+<script src="posts.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let posts = window.POSTS || [], editing = null, dirty = false;
+const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+function reset() { editing = null; $('form').reset(); $('heading').textContent = 'Add a post'; }
+function changed(text) { dirty = true; $('msg').textContent = text + ' Now download posts.js and upload it.'; render(); }
+function render() {
+  posts.sort((a, b) => b.date.localeCompare(a.date));
+  $('list').textContent = '';
+  posts.forEach(p => {
+    const row = document.createElement('div'); row.className = 'row';
+    const name = document.createElement('span'); name.textContent = p.title + ' (' + p.date + ')';
+    const edit = document.createElement('button'); edit.textContent = 'Edit';
+    edit.onclick = () => {
+      editing = p.id; $('heading').textContent = 'Edit post';
+      $('title').value = p.title; $('date').value = p.date; $('body').value = p.body;
+      $('form').scrollIntoView();
+    };
+    const del = document.createElement('button'); del.textContent = 'Delete';
+    del.onclick = () => {
+      if (!confirm('Delete "' + p.title + '"?')) return;
+      posts = posts.filter(x => x !== p); if (editing === p.id) reset(); changed('Deleted.');
+    };
+    row.append(name, edit, del); $('list').append(row);
+  });
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const data = { title: $('title').value.trim(), date: $('date').value, body: $('body').value.trim() };
+  const p = posts.find(x => x.id === editing);
+  if (p) Object.assign(p, data); else posts.push({ id: newId(), likes: 0, ...data });
+  reset(); changed('Saved.');
+};
+$('cancel').onclick = reset;
+$('old').onchange = async e => {
+  if (!e.target.files[0]) return;
+  const html = await e.target.files[0].text();
+  let count = 0;
+  for (const [, title, c] of html.matchAll(/title:\s*`([\s\S]*?)`\s*,\s*content:\s*`([\s\S]*?)`\s*\}/g)) {
+    const body = c.match(/<p>([\s\S]*?)<\/p>\s*<div/);
+    if (!body || posts.some(p => p.title === title.trim())) continue;
+    const d = c.match(/<h3>[\s\S]*?(\d{4})-(\d\d?)-(\d\d?)\)?\s*<\/h3>/);
+    const likes = c.match(/class="likeCount"[^>]*>\s*(\d+)/);
+    posts.push({ id: newId() + count, title: title.trim(),
+      date: d ? d[1] + '-' + d[2].padStart(2, '0') + '-' + d[3].padStart(2, '0') : new Date().toISOString().slice(0, 10),
+      body: body[1].replace(/\r?\n/g, ' ').replace(/\s*<br\s*\/?>\s*/gi, '\n').trim(),
+      likes: likes ? +likes[1] : 0 });
+    count++;
+  }
+  changed(count + ' posts imported.');
+};
+$('download').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['window.POSTS = ' + JSON.stringify(posts, null, 1) + ';'], { type: 'text/javascript' }));
+  a.download = 'posts.js'; a.click(); dirty = false;
+};
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+render();
+</script></body></html>
